@@ -1,0 +1,91 @@
+/* Use the same role names across palettes. Keep status colours separate from actions. */
+:root,
+[data-theme="lagoon"] {
+  color-scheme: light;
+  --bg: #f3f6f7;
+  --surface: #ffffff;
+  --ink: #172931;
+  --copy: #415661;
+  --muted: #586c77;
+  --line: #dce5e7;
+  --border: #c3d1d5;
+  --accent: #006e63;
+  --strong: #00554e;
+  --on-accent: #ffffff;
+  --tint: #ddf3ef;
+  --compare: #6d8097;
+  --info: #365879;
+  --info-bg: #e8f0f8;
+  --success: #20653b;
+  --success-bg: #e2f4e8;
+  --attention: #8a490d;
+  --attention-bg: #fff0da;
+  --danger: #a33237;
+  --danger-bg: #ffebea;
+}
+[data-theme="iris"] {
+  color-scheme: light;
+  --bg: #f5f5fb;
+  --surface: #ffffff;
+  --ink: #25253b;
+  --copy: #494965;
+  --muted: #62637c;
+  --line: #e1e1ee;
+  --border: #cbcbdf;
+  --accent: #5646ad;
+  --strong: #41338e;
+  --on-accent: #ffffff;
+  --tint: #ece9ff;
+  --compare: #8e7180;
+  --info: #36567f;
+  --info-bg: #eaf1ff;
+  --success: #146348;
+  --success-bg: #e1f5ec;
+  --attention: #8c4514;
+  --attention-bg: #fff0df;
+  --danger: #a12b4a;
+  --danger-bg: #ffebf0;
+}
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --bg: #101923;
+  --surface: #192634;
+  --ink: #f1f6fc;
+  --copy: #d0dfeb;
+  --muted: #a8bdcf;
+  --line: #304252;
+  --border: #4a6072;
+  --accent: #6bdac1;
+  --strong: #95ead5;
+  --on-accent: #0a302c;
+  --tint: #1a3e41;
+  --compare: #9aacc8;
+  --info: #b5d4ff;
+  --info-bg: #253b55;
+  --success: #92e6af;
+  --success-bg: #1d4034;
+  --attention: #ffcb86;
+  --attention-bg: #483422;
+  --danger: #ffa5ac;
+  --danger-bg: #4c2b37;
+}
+:root {
+  --wash: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  --subtle: color-mix(in srgb, var(--accent) 40%, var(--surface));
+  --shadow: #071a2c0a;
+  --overlay: #06132366;
+  --elevated: #05172b30;
+}
+@media print {
+  :root[data-theme],
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --ink: #151a1e;
+    --copy: #25282a;
+    --muted: #404446;
+    --line: #c4c7c8;
+    --accent: #151a1e;
+  }
+}

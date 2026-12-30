@@ -1,6 +1,12 @@
 "use client";
-import React, { useState as state, useEffect, useRef } from "react";
+import React, {
+  useState as state,
+  useEffect,
+  useEffectEvent,
+  useSyncExternalStore,
+} from "react";
 import {
+  Palette,
   LayoutDashboard,
   Users,
   UserRoundPlus,
@@ -13,45 +19,32 @@ import {
   Bell,
   ChevronDown,
   ChevronRight,
-  ChevronLeft,
   Plus,
   MapPin,
   PanelLeft,
   Menu,
-  X,
   Check,
   Clock3,
   ClipboardCheck,
   CalendarOff,
   UserRoundCheck,
   BriefcaseBusiness,
-  ArrowUpRight,
-  ArrowDownRight,
   ChartNoAxesCombined,
   Target,
   History,
-  SlidersHorizontal,
-  ArrowDownUp,
-  Download,
   Building2,
-  ArrowLeftRight,
   Ellipsis,
   Printer,
   Pencil,
   CalendarCheck,
   Inbox,
-  FileText,
-  GraduationCap,
   CalendarPlus,
   Coins,
   CheckCheck,
   Contact,
-  FileClock,
   Database,
   Layers,
   Trash2,
-  ListFilter,
-  RefreshCw,
   TriangleAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -62,7 +55,7 @@ import {
   claim,
   leave,
   hours,
-  duration,
+  leaveByYear,
   offset,
   pretty,
   types,
@@ -73,11 +66,14 @@ import {
   present,
   payroll,
   remaining,
-  days,
   stages,
 } from "./model.mjs";
-import Grid, { download } from "./grid";
+import Grid from "./grid";
 import { Form, Modal } from "./form";
+import Attendance from "./attendance";
+import { useTheme, Appearance, Journey, BrandMark } from "./appearance";
+import { canReview, dayStats } from "./insights.mjs";
+
 const groups = [
   [
     "Workspace",
@@ -90,35 +86,29 @@ const groups = [
     ["Employees", Users],
     ["Recruitment", BriefcaseBusiness],
     ["Onboarding", UserRoundPlus],
-    ["Performance", Target],
     ["Offboarding", Contact],
+    ["Performance", Target],
   ],
   [
-    "Operations",
+    "Time & pay",
     ["Attendance", Clock3],
     ["Leave & OD", CalendarClock],
     ["Travel & claims", Coins],
     ["Payroll", Wallet],
+  ],
+  [
+    "Administration",
     ["Documents", Files],
     ["Reports", ChartNoAxesCombined],
+    ["Activity log", History],
+    ["Settings", Settings],
   ],
-  ["System", ["Activity log", History], ["Settings", Settings]],
 ];
 const nav = groups.flatMap((g) => g.slice(1));
-const colors = [
-  "#0a9074",
-  "#8b80e8",
-  "#f7b557",
-  "#5e9bea",
-  "#fa897b",
-  "#4bbdc0",
-  "#a78e73",
-];
-const fmt = (n) => n.toLocaleString("en-IN");
 const detail = (label, value) => (
   <div className="detail" key={label}>
     <span>{label}</span>
-    <strong>{value || "—"}</strong>
+    <strong>{value === "" || value == null ? "—" : value}</strong>
   </div>
 );
 const strDate = (d) => new Date(d + "T12:00:00Z");
@@ -158,183 +148,19 @@ export function Person({ e, sub }) {
     </div>
   );
 }
-function Spark({ values, color, id, full = false, previous }) {
-  const [hover, H] = state(null);
-  const raw = values.map((x) => x.value ?? x),
-    all = [...raw, ...(previous || [])].filter((x) => x != null),
-    hi = full ? 100 : Math.max(...all),
-    lo = full
-      ? Math.max(0, Math.min(80, Math.floor((Math.min(...all) - 2) / 20) * 20))
-      : Math.min(...all);
-  const w = full ? 600 : 94,
-    h = full ? 170 : 38;
-  const x = (i) => (i * w) / (raw.length - 1),
-    y = (v) =>
-      h - (((v - lo) / (hi - lo || 1)) * (h - (full ? 0 : 5)) + (full ? 0 : 3));
-  function path(a) {
-    let line = "";
-    a.forEach((n, i) => {
-      if (n == null) return;
-      const mid = (x(i - 1) + x(i)) / 2;
-      line +=
-        i === 0 || a[i - 1] == null
-          ? "M" + x(i) + " " + y(n)
-          : " C" +
-            mid +
-            " " +
-            y(a[i - 1]) +
-            " " +
-            mid +
-            " " +
-            y(n) +
-            " " +
-            x(i) +
-            " " +
-            y(n);
-    });
-    return line;
-  }
-  const line = path(raw);
-  return (
-    <div className={full ? "chart" : "spark"}>
-      {full && (
-        <>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div className="gridline" style={{ top: i * 25 + "%" }} key={i}>
-              <span>{hi - ((hi - lo) * i) / 4}%</span>
-            </div>
-          ))}
-          <div className="axis">
-            {values.map((z, i) => (
-              <span key={z.d} style={{ left: (x(i) / w) * 100 + "%" }}>
-                {pretty(z.d, false)}
-              </span>
-            ))}
-          </div>
-        </>
-      )}
-      <svg
-        width="100%"
-        height="100%"
-        viewBox={"0 0 " + w + " " + h}
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <stop stopColor={color} stopOpacity=".21" />
-            <stop offset="1" stopColor={color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {raw.every((v) => v != null) && (
-          <path
-            d={line + " L" + w + " " + h + " L0 " + h + " Z"}
-            fill={"url(#" + id + ")"}
-          />
-        )}
-        {previous && (
-          <path
-            d={path(previous)}
-            fill="none"
-            stroke="#a298ef"
-            strokeWidth="2.4"
-            strokeDasharray="6 6"
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
-        <path
-          d={line}
-          fill="none"
-          stroke={color}
-          strokeWidth={full ? 3 : 2}
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
-      {full &&
-        values.map((v, i) => (
-          <button
-            type="button"
-            key={v.d}
-            className={"point " + (hover === i ? "hot" : "")}
-            style={{
-              left: (i * 100) / (values.length - 1) + "%",
-              width: 100 / values.length + "%",
-            }}
-            aria-label={pretty(v.d) + " " + (raw[i] ?? "No data") + " percent"}
-            onMouseEnter={() => H(i)}
-            onFocus={() => H(i)}
-            onBlur={() => H(null)}
-            onMouseLeave={() => H(null)}
-            onClick={() => H(i)}
-          >
-            {raw[i] != null && (
-              <i
-                style={{ top: (y(raw[i]) * 100) / h + "%", borderColor: color }}
-              />
-            )}
-            {hover === i && (
-              <span className={"tip " + (i > 3 ? "right" : "")}>
-                {pretty(v.d, false)} · {raw[i] ?? "—"}%<br />
-                Previous · {previous[i] ?? "—"}%
-              </span>
-            )}
-          </button>
-        ))}
-    </div>
-  );
-}
-function Donut({ entries, total, go }) {
-  let start = 0;
-  return (
-    <div className="distribution">
-      <div className="ring">
-        <svg viewBox="0 0 180 180">
-          {entries.map(([k, v], i) => {
-            const n = (v / total) * 100,
-              a = start;
-            start += n;
-            return (
-              <circle
-                key={k}
-                r="72"
-                cx="90"
-                cy="90"
-                transform="rotate(-90 90 90)"
-                pathLength="100"
-                fill="none"
-                strokeWidth="26"
-                stroke={colors[i % 7]}
-                strokeDasharray={Math.max(n - 0.62, n * 0.8) + " 100"}
-                strokeDashoffset={-a}
-                onClick={() => go(k)}
-              >
-                <title>{k + " · " + v}</title>
-              </circle>
-            );
-          })}
-        </svg>
-        <div>
-          <strong>{total}</strong>
-          <small>Employees</small>
-        </div>
-      </div>
-      <div className="keys">
-        {entries.map(([k, v], i) => (
-          <button key={k} onClick={() => go(k)}>
-            <i style={{ background: colors[i % 7] }} />
-            {k}
-            <b>{v}</b>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+function subscribeToHistory(callback) {
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
 }
 export default function HR() {
-  const [workspace, R] = state("sample"),
-    [careers, Jobs] = state("");
+  const [theme, choose] = useTheme();
+  const [workspace, R] = state("sample");
+  const query = useSyncExternalStore(
+    subscribeToHistory,
+    () => location.search,
+    () => "",
+  );
+  const careers = new URLSearchParams(query).get("careers");
   const [payload, P] = state(null),
     [error, E] = state(""),
     [page, G] = state("Dashboard"),
@@ -352,8 +178,11 @@ export default function HR() {
     [issue, I] = state(""),
     [mobile, V] = state(false),
     [choice, C] = state("");
-  const timer = useRef(),
-    search = useRef();
+  useEffect(() => {
+    if (!toast) return;
+    const timeout = setTimeout(() => N(""), 3500);
+    return () => clearTimeout(timeout);
+  }, [toast, N]);
   const { s, actor, rev } = payload || {},
     admin = actor?.role === "HR Admin",
     manager = actor?.role === "Manager";
@@ -365,8 +194,7 @@ export default function HR() {
     mine = emp(actor?.emp);
   const pending =
     s?.requests.filter(
-      (r) =>
-        r.status === "Pending" && (admin || (manager && r.emp !== actor.emp)),
+      (r) => r.status === "Pending" && canReview(actor, emp(r.emp), r),
     ) || [];
   const buttons = admin
     ? nav
@@ -383,6 +211,13 @@ export default function HR() {
           ...(manager ? ["Approvals"] : []),
         ].includes(n),
       );
+  const shortcuts = (
+    admin
+      ? ["Dashboard", "Approvals", "Employees", "Calendar"]
+      : manager
+        ? ["Dashboard", "Approvals", "Attendance", "Leave & OD"]
+        : ["Dashboard", "Attendance", "Leave & OD", "Payroll"]
+  ).map((name) => nav.find(([n]) => n === name));
   const cash = (n) => money(n, s?.currency);
   const endpoint = (k) =>
     "/api/hr?mode=hr" + (k === "sample" ? "" : "&org=" + encodeURIComponent(k));
@@ -391,6 +226,8 @@ export default function HR() {
     history.replaceState({}, "", location.pathname);
     L("All locations");
     T(0);
+    E("");
+    P(null);
     load(k);
   }
   async function copyURL(t) {
@@ -403,24 +240,25 @@ export default function HR() {
       prompt("Copy the link", value);
     }
   }
-  async function load(key) {
-    E("");
-    P(null);
+  async function load(key, signal) {
     try {
-      const response = await fetch(endpoint(key), { cache: "no-store" });
+      const response = await fetch(endpoint(key), {
+        cache: "no-store",
+        signal,
+      });
       const v = await response.json();
       if (v.error) throw Error(v.error);
+      if (signal?.aborted) return;
+      E("");
       P(v);
       R(key);
       localStorage.setItem("hr-mode", key);
     } catch (x) {
-      E(x.message || "Could not load the workspace.");
+      if (!signal?.aborted) E(x.message || "Could not load the workspace.");
     }
   }
   function notify(txt) {
-    N(txt);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => N(""), 3500);
+    N({ text: txt });
   }
   function open(name, item = {}, other = "") {
     I("");
@@ -440,40 +278,62 @@ export default function HR() {
     V(false);
     close();
     window.scrollTo(0, 0);
-    if (location.hash !== "#" + encodeURIComponent(n))
-      location.hash = encodeURIComponent(n);
+    const url = "#" + encodeURIComponent(n);
+    history[location.hash === url ? "replaceState" : "pushState"](
+      { f, a, dt },
+      "",
+      url,
+    );
   }
-  useEffect(() => {
+  const initialize = useEffectEvent((signal) => {
     const params = new URLSearchParams(location.search);
-    if (params.get("careers")) {
-      Jobs(params.get("careers"));
-      return;
-    }
+    if (params.get("careers")) return;
     const k = params.get("org") || localStorage.getItem("hr-mode");
-    load(k && k !== "live" ? k : "sample");
+    load(k && k !== "live" ? k : "sample", signal);
+  });
+  const keyboard = useEffectEvent((e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "k" && !careers && !box) {
+      e.preventDefault();
+      open("Search");
+    }
+  });
+  useEffect(() => {
+    const controller = new AbortController();
+    initialize(controller.signal);
     function key(e) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        open("Search");
-      }
+      keyboard(e);
     }
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    return () => {
+      controller.abort();
+      window.removeEventListener("keydown", key);
+    };
   }, []);
+  const restore = useEffectEvent(() => {
+    const n =
+      buttons.find(
+        ([v]) => "#" + encodeURIComponent(v) === location.hash,
+      )?.[0] || "Dashboard";
+    if (buttons.some(([v]) => v === n)) {
+      G(n);
+      const saved = history.state || {};
+      F(saved.f || "");
+      A(saved.a || "");
+      D(saved.dt || "");
+      close();
+      V(false);
+    }
+  });
+  const role = actor?.role;
   useEffect(() => {
-    if (!actor) return;
+    if (!role) return;
     function hash() {
-      const n = decodeURIComponent(location.hash.slice(1)) || "Dashboard";
-      if (buttons.some(([v]) => v === n)) {
-        G(n);
-        close();
-        V(false);
-      }
+      restore();
     }
     hash();
-    window.addEventListener("hashchange", hash);
-    return () => window.removeEventListener("hashchange", hash);
-  }, [actor?.role]);
+    window.addEventListener("popstate", hash);
+    return () => window.removeEventListener("popstate", hash);
+  }, [role]);
   async function save(cmd, p, msg, next) {
     if (busy) return;
     W(true);
@@ -514,7 +374,7 @@ export default function HR() {
       W(false);
     }
   }
-  if (careers) return <Careers id={careers} />;
+  if (careers) return <Careers key={careers} id={careers} />;
   if (!s)
     return (
       <main aria-busy={!error} className="loading">
@@ -542,80 +402,15 @@ export default function HR() {
       </main>
     );
   const site = (e) => loc === "All locations" || e?.location === loc;
-  const selected = people.filter(site),
-    active = selected.filter((e) => isActive(e, d)),
-    count = (when, kind) =>
-      selected.filter(
-        (e) =>
-          isActive(e, when) &&
-          (!kind ||
-            (kind === "Present"
-              ? present(mark(s, e.id, when))
-              : mark(s, e.id, when) === kind)),
-      ).length;
-  const queue = pending.filter((r) => site(emp(r.emp)));
-  const upcoming = s.events
-    .filter((r) => r.date >= d && (site(r) || r.location === "All locations"))
-    .sort(order);
-  const head = active.length;
-  const rate = (day) => {
-    const total = count(day);
-    return total &&
-      (s.time[day] ||
-        s.requests.some(
-          (r) => r.status === "Approved" && r.from <= day && r.to >= day,
-        ))
-      ? Math.round((100 * count(day, "Present")) / total)
-      : null;
-  };
-  const week = Array.from({ length: 7 }, (_, i) =>
-    offset(d, i - 6 - period * 7),
+  const selected = people.filter(site);
+  const scoped = loc === "All locations" ? {} : { Location: loc };
+  const queue = (
+    admin || manager ? pending : s.requests.filter((r) => r.emp === actor.emp)
+  ).filter((r) => site(emp(r.emp)));
+  const allUpcoming = s.events.filter((r) => r.date >= d).sort(order);
+  const upcoming = allUpcoming.filter(
+    (r) => site(r) || r.location === "All locations",
   );
-  const breakdown = Object.entries(
-    active.reduce((a, e) => {
-      let k = e[group === "Department" ? "dept" : "location"];
-      a[k] = (a[k] || 0) + 1;
-      return a;
-    }, {}),
-  ).sort((a, b) => b[1] - a[1]);
-  function metric(label, Icon, color, n, desc, values, action) {
-    return (
-      <button
-        key={label}
-        className="panel metric"
-        onClick={action}
-        style={{ "--tone": color }}
-      >
-        <span className="label">
-          <i>
-            <Icon size={19} />
-          </i>
-          {label}
-        </span>
-        <strong>{n}</strong>
-        <span className="desc">{desc}</span>
-        {values && (
-          <Spark values={values} color={color} id={label.split(" ")[0]} />
-        )}
-      </button>
-    );
-  }
-  function delta(n, unit) {
-    const Arrow = n < 0 ? ArrowDownRight : ArrowUpRight;
-    return (
-      <>
-        <b className={n < 0 ? "minus" : ""}>
-          {n !== 0 && <Arrow size={15} />}
-          {Math.abs(n)}
-        </b>{" "}
-        {unit}
-      </>
-    );
-  }
-  const sequence = (k, n = 1) =>
-    Array.from({ length: 12 }, (_, i) => count(offset(d, (i - 11) * n), k));
-  const on = count(d, "On leave"),
-    here = count(d, "Present");
   function action(text, fn, Icon = Plus, cls = "primary") {
     return (
       <button className={cls} onClick={fn}>
@@ -658,6 +453,38 @@ export default function HR() {
     </button>
   );
   function dashboard() {
+    const { active, here, on, rate } = dayStats(s, selected, d);
+    const head = active.length;
+    const week = Array.from({ length: 7 }, (_, i) =>
+      offset(d, i - 6 - period * 7),
+    );
+    const rates = (dates) =>
+      dates.map((day) => dayStats(s, selected, day).rate);
+    const current = rates(week),
+      previous = rates(week.map((day) => offset(day, -7)));
+    const breakdown = Object.entries(
+      Object.groupBy(active, (e) =>
+        group === "Department" ? e.dept : e.location,
+      ),
+    ).sort((a, b) => b[1].length - a[1].length);
+    const change =
+      head - selected.filter((e) => isActive(e, offset(d, -30))).length;
+    const metric = (label, Icon, n, desc, fn) => (
+      <button className="stat" onClick={fn}>
+        <span>
+          <Icon size={17} />
+          {label}
+        </span>
+        <strong>{n}</strong>
+        <small>{desc}</small>
+      </button>
+    );
+    const approvalPage = admin || manager;
+    const allRequests = () =>
+      approvalPage
+        ? go("Approvals", scoped)
+        : go("Leave & OD", scoped, "My requests");
+
     return (
       <>
         {!s.demo && admin && !people.length && (
@@ -675,64 +502,30 @@ export default function HR() {
           </section>
         )}
         {admin ? (
-          <div className="metrics">
+          <div className="panel stats">
             {metric(
-              "Total employees",
+              "Employees",
               Users,
-              "#079578",
               head,
-              delta(head - count(offset(d, -30)), "in 30 days"),
-              sequence("", 3),
-              () =>
-                go("Employees", loc === "All locations" ? "" : loc, "Active"),
+              (change > 0 ? "+" : "") + change + " in 30 days",
+              () => go("Employees", scoped, "Active"),
             )}
             {metric(
               "Present today",
               UserRoundCheck,
-              "#4486ea",
-              here,
-              <>
-                <b>
-                  {head ? Math.round((1000 * here) / head) / 10 + "%" : "—"}
-                </b>{" "}
-                attendance
-              </>,
-              sequence("Present"),
-              () =>
-                go("Attendance", loc === "All locations" ? "" : loc, "Present"),
+              rate === null ? "—" : here,
+              rate === null ? "No records yet" : rate + "% attendance",
+              () => go("Attendance", scoped, "Present"),
+            )}
+            {metric("On leave", CalendarOff, on, "Today", () =>
+              go("Attendance", scoped, "On leave"),
             )}
             {metric(
-              "On leave",
-              CalendarOff,
-              "#e99a27",
-              on,
-              delta(on - count(offset(d, -1), "On leave"), "vs yesterday"),
-              sequence("On leave"),
-              () =>
-                go(
-                  "Attendance",
-                  loc === "All locations" ? "" : loc,
-                  "On leave",
-                ),
-            )}
-            {metric(
-              "Pending approvals",
+              "Approvals",
               ClipboardCheck,
-              "#8872df",
               queue.length,
-              <>
-                <b>{queue.filter((r) => r.submitted === d).length} new</b> today
-              </>,
-              Array.from({ length: 12 }, (_, i) => {
-                const day = offset(d, i - 11);
-                return s.requests.filter(
-                  (r) =>
-                    site(emp(r.emp)) &&
-                    r.submitted <= day &&
-                    (!r.decided || r.decided > day),
-                ).length;
-              }),
-              () => go("Approvals", loc === "All locations" ? "" : loc),
+              queue.length ? "Awaiting review" : "All caught up",
+              allRequests,
             )}
           </div>
         ) : (
@@ -767,105 +560,111 @@ export default function HR() {
                 <ChevronDown size={15} />
               </label>
             </div>
-            <div className="legend">
-              <i />
-              Attendance rate <i />
-              Previous 7 days
-            </div>
-            {week.some((date) => rate(date) != null) ? (
-              <Spark
-                id="trend"
-                full
-                color="#009676"
-                values={week.map((d) => ({ d, value: rate(d) }))}
-                previous={week.map((d) => rate(offset(d, -7)))}
+            {[...current, ...previous].some(Number.isFinite) ? (
+              <Attendance
+                key={period + loc}
+                week={week}
+                current={current}
+                previous={previous}
+                select={(day) => go("Attendance", scoped, "All", day)}
               />
             ) : (
-              empty("No attendance recorded for this week.")
-            )}
-          </section>
-          <section className="panel">
-            <div className="panelhead">
-              <h2>Employee distribution</h2>
-              <label className="select small">
-                <select
-                  aria-label="Group by"
-                  value={group}
-                  onChange={(e) => U(e.target.value)}
-                >
-                  <option>Department</option>
-                  <option>Location</option>
-                </select>
-                <ChevronDown size={15} />
-              </label>
-            </div>
-            {head ? (
-              <Donut
-                total={head}
-                entries={breakdown}
-                go={(k) =>
-                  admin ? go("Employees", k, "Active") : go("Attendance", k)
-                }
-              />
-            ) : (
-              empty("No active employees in this location.")
+              empty("No attendance recorded in either week.")
             )}
           </section>
           <section className="panel approvals">
             <div className="panelhead">
               <h2>
-                {admin || manager ? "Pending approvals" : "My requests"}{" "}
-                <em>{admin || manager ? queue.length : s.requests.length}</em>
+                {approvalPage ? "Pending approvals" : "My requests"}{" "}
+                <em>{queue.length}</em>
               </h2>
+              <button className="link" onClick={allRequests}>
+                View all
+              </button>
+            </div>
+            {queue.slice(0, 4).map((r) => (
+              <button className="approval" key={r.id} onClick={() => review(r)}>
+                {approvalPage ? (
+                  <Person e={emp(r.emp)} sub={r.type} />
+                ) : (
+                  <b>{r.type}</b>
+                )}
+                <span className="when">
+                  {r.amount
+                    ? cash(r.amount)
+                    : pretty(r.from, false) +
+                      (r.to !== r.from ? " – " + pretty(r.to, false) : "")}
+                  {!approvalPage && <small>{r.status}</small>}
+                </span>
+                <ChevronRight size={16} />
+              </button>
+            ))}
+            {!queue.length &&
+              empty(
+                approvalPage ? "No pending approvals." : "No requests yet.",
+              )}
+          </section>
+          {(admin || manager) && (
+            <section className="panel distribution">
+              <div className="panelhead">
+                <h2>{manager ? "Team size" : "Headcount"}</h2>
+                <label className="select small">
+                  <select
+                    aria-label="Group by"
+                    value={group}
+                    onChange={(e) => U(e.target.value)}
+                  >
+                    <option>Department</option>
+                    <option>Location</option>
+                  </select>
+                  <ChevronDown size={15} />
+                </label>
+              </div>
+              {breakdown.map(([key, list]) => (
+                <button
+                  className="dept"
+                  key={key}
+                  onClick={() =>
+                    go(
+                      admin ? "Employees" : "Attendance",
+                      { ...scoped, [group]: key },
+                      admin ? "Active" : "All",
+                    )
+                  }
+                >
+                  <span>{key}</span>
+                  <span className="track">
+                    <i style={{ width: (100 * list.length) / head + "%" }} />
+                  </span>
+                  <b>{list.length}</b>
+                  <small>{Math.round((100 * list.length) / head)}%</small>
+                </button>
+              ))}
+              {!head && empty("No active employees in this location.")}
+            </section>
+          )}
+          <section className="panel events">
+            <div className="panelhead">
+              <h2>Upcoming events</h2>
               <button
                 className="link"
                 onClick={() =>
                   go(
-                    admin || manager ? "Approvals" : "Leave & OD",
-                    loc === "All locations" ? "" : loc,
+                    "Calendar",
+                    scoped.Location ? { Location: [loc, "All locations"] } : {},
                   )
                 }
               >
                 View all
               </button>
             </div>
-            {(admin || manager ? queue : s.requests).slice(0, 5).map((r) => (
-              <button className="approval" key={r.id} onClick={() => review(r)}>
-                <Person e={emp(r.emp)} sub={emp(r.emp).dept} />
-                <span>
-                  {r.type}
-                  <small>
-                    {r.amount
-                      ? cash(r.amount)
-                      : pretty(r.from, false) +
-                        (r.to !== r.from ? " – " + pretty(r.to, false) : "")}
-                  </small>
-                </span>
-                <span className="review">Review</span>
-              </button>
-            ))}
-            {!(admin || manager ? queue : s.requests).length &&
-              empty("No requests to review.")}
-          </section>
-          <section className="panel">
-            <div className="panelhead">
-              <h2>Upcoming events</h2>
-              <button className="link" onClick={() => go("Calendar")}>
-                View all
-              </button>
-            </div>
-            {upcoming.slice(0, 4).map((r, i) => (
+            {upcoming.slice(0, 4).map((r) => (
               <button
                 key={r.id}
                 className="event"
                 onClick={() => open("Event details", r)}
               >
-                <span
-                  className="daytile"
-                  style={{
-                    "--tone": ["#00785e", "#7457c2", "#aa6108", "#3673c9"][i],
-                  }}
-                >
+                <span className="daytile">
                   {pretty(r.date, false).split(" ")[1]}
                   <b>{+r.date.slice(-2)}</b>
                 </span>
@@ -882,7 +681,7 @@ export default function HR() {
                       ? r.time +
                         " " +
                         (s.zone === "Asia/Kolkata" ? "IST" : s.zone)
-                      : "Holiday"}
+                      : r.type}
                   </small>
                 </span>
                 <ChevronRight size={17} />
@@ -900,7 +699,16 @@ export default function HR() {
   const member = (r) => emp(r.emp)?.name;
   const grid = (rows, cols, show, fn, params = {}) => (
     <Grid
-      key={page + tab + date + filter}
+      key={JSON.stringify([
+        page,
+        tab,
+        date,
+        typeof filter === "string" ? filter : "",
+      ])}
+      setExact={(f) => {
+        F(f);
+        history.replaceState({ ...history.state, f }, "");
+      }}
       {...{
         rows,
         cols,
@@ -916,14 +724,26 @@ export default function HR() {
   );
   const tabs = (arr) => (
     <div className="tabs">
-      {arr.map((v, i) => (
+      {arr.map((v) => (
         <button
           key={v}
           className={(tab || arr[0]) === v ? "active" : ""}
           onClick={() => {
-            A(v);
-            F("");
-            D("");
+            const keepScope =
+              typeof filter === "object" &&
+              page !== "Recruitment" &&
+              !(page === "Leave & OD" && v === "Balances") &&
+              !(page === "Attendance" && v === "Timesheets");
+            go(
+              page,
+              keepScope ? filter : "",
+              v,
+              page === "Attendance" &&
+                v !== "Timesheets" &&
+                tab !== "Timesheets"
+                ? date
+                : "",
+            );
           }}
         >
           {v}
@@ -937,12 +757,19 @@ export default function HR() {
       type={type}
       aria-label={type}
       value={type === "date" ? dt : month}
-      onChange={(e) => D(e.target.value)}
+      onChange={(e) => {
+        D(e.target.value);
+        history.replaceState({ ...history.state, dt: e.target.value }, "");
+      }}
     />
   );
   const personnel = () =>
     grid(
-      people.filter((e) => !tab || tab === "All" || e.status === tab),
+      people.filter((e) =>
+        tab === "Active"
+          ? isActive(e, dt)
+          : !tab || tab === "All" || e.status === tab,
+      ),
       {
         Employee: "name",
         Department: "dept",
@@ -1014,7 +841,7 @@ export default function HR() {
               s.requests.filter(
                 (r) =>
                   r.status === (tab || "Pending") &&
-                  (admin || r.emp !== actor.emp),
+                  canReview(actor, emp(r.emp), r),
               ),
             )}
           </>
@@ -1041,6 +868,8 @@ export default function HR() {
                   Stage: "status",
                 },
                 (r) => open("Application", r),
+                null,
+                { vacancyName: (id) => selectedJob(id)?.job },
               )
             ) : (
               <div className="jobgrid">
@@ -1058,8 +887,7 @@ export default function HR() {
                     <button
                       className="link"
                       onClick={() => {
-                        A("Applications");
-                        F(j.job);
+                        go("Recruitment", { Vacancy: j.id }, "Applications");
                       }}
                     >
                       {s.candidates.filter((c) => c.role === j.id).length}{" "}
@@ -1190,6 +1018,7 @@ export default function HR() {
                     ),
                   {
                     Employee: "name",
+                    Department: "dept",
                     Location: "location",
                     "Check-in": "in",
                     "Check-out": "out",
@@ -1206,7 +1035,7 @@ export default function HR() {
         return (
           <>
             {tabs([
-              "All requests",
+              ...(admin ? ["All requests"] : ["My requests"]),
               "Leave",
               "On duty",
               "Remote work",
@@ -1226,16 +1055,17 @@ export default function HR() {
                   { person: (r) => r },
                 )
               : requestList(
-                  s.requests.filter(
-                    (r) =>
-                      !claim(r.type) &&
-                      (tab === "Leave"
-                        ? leave(r.type)
-                        : tab === "On duty"
-                          ? r.type === "On duty"
-                          : tab === "Remote work"
-                            ? r.type.startsWith("Work from")
-                            : true),
+                  s.requests.filter((r) =>
+                    !admin && (!tab || tab === "My requests")
+                      ? r.emp === actor.emp
+                      : !claim(r.type) &&
+                        (tab === "Leave"
+                          ? leave(r.type)
+                          : tab === "On duty"
+                            ? r.type === "On duty"
+                            : tab === "Remote work"
+                              ? r.type.startsWith("Work from")
+                              : true),
                   ),
                 )}
           </>
@@ -1351,7 +1181,8 @@ export default function HR() {
                               ) + "%",
                           }),
                     },
-                    (r) => go("Employees", r.dept),
+                    (r) =>
+                      go("Employees", { Department: r.dept }, "Active", dt),
                   )}
           </>
         );
@@ -1504,7 +1335,6 @@ export default function HR() {
         fields={fields}
         label={label}
         busy={busy}
-        close={close}
         onChange={(k, v) => {
           if (k === "type") C(v);
         }}
@@ -1535,13 +1365,14 @@ export default function HR() {
       field("out", "Check-out", "time", t.out, true),
     ];
     switch (n) {
+      case "Appearance":
+        return <Appearance theme={theme} choose={choose} />;
       case "Search": {
         const has = (a) => a.toLowerCase().includes(q.toLowerCase());
         return (
           <>
             <input
               autoFocus
-              ref={search}
               type="search"
               aria-label="Search"
               placeholder="Search employees, pages or actions"
@@ -1668,7 +1499,7 @@ export default function HR() {
             {pending.map((r) =>
               line(member(r) + " · " + r.type, () => review(r), ClipboardCheck),
             )}
-            {upcoming
+            {allUpcoming
               .slice(0, 5)
               .map((r) =>
                 line(
@@ -1678,7 +1509,7 @@ export default function HR() {
                 ),
               )}
             {!pending.length &&
-              !upcoming.length &&
+              !allUpcoming.length &&
               empty("You’re all caught up.")}
           </>
         );
@@ -1732,11 +1563,10 @@ export default function HR() {
                 </small>
               </div>
             </div>
+            <Journey employee={r} />
             {detail("Department", r.dept)}
             {detail("Location", r.location)}
-            {detail("Status", r.status)}
-            {detail("Joined", pretty(r.start))}
-            {r.end && detail("Last day", pretty(r.end))}
+            {r.end && detail("Joined", pretty(r.start))}
             {detail("Manager", emp(r.manager)?.name)}
             {r.email && detail("Email", r.email)}
             {r.phone && detail("Phone", r.phone)}
@@ -2057,7 +1887,9 @@ export default function HR() {
               pretty(r.from) + (r.to !== r.from ? " – " + pretty(r.to) : ""),
             )}
             {leave(r.type) &&
-              detail("Leave days", String(duration(s, r.emp, r.from, r.to)))}
+              leaveByYear(s, r.emp, r.from, r.to).map((part) =>
+                detail("Leave days · " + part.year, String(part.days)),
+              )}
             {r.amount > 0 && detail("Amount", cash(r.amount))}
             {r.place && detail("Location / route", r.place)}
             {r.target &&
@@ -2067,10 +1899,7 @@ export default function HR() {
             {r.decision && detail("Decision by", r.decision)}
             {r.note && detail("Comment", r.note)}
             {r.status === "Pending" &&
-              (admin ||
-                (manager &&
-                  r.emp !== actor.emp &&
-                  r.type !== "Site transfer")) &&
+              canReview(actor, emp(r.emp), r) &&
               form(
                 [
                   field("status", "Decision", ["Approved", "Rejected"]),
@@ -2330,8 +2159,10 @@ export default function HR() {
       )}
       <aside>
         <button className="brand" onClick={() => go("Dashboard")}>
-          <img width="36" height="36" src="/favicon.svg" alt="" />
-          <span>People<b>Arc</b></span>
+          <BrandMark />
+          <span>
+            People<b>Arc</b>
+          </span>
         </button>
         <nav>
           {groups.map(
@@ -2390,7 +2221,7 @@ export default function HR() {
           <button className="search" onClick={() => open("Search")}>
             <Search size={18} />
             <span>Search employees, actions...</span>
-            <kbd>⌘ K</kbd>
+            <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} K</kbd>
           </button>
           {admin && (
             <button className="mode" onClick={() => open("Workspace")}>
@@ -2398,6 +2229,14 @@ export default function HR() {
               {s.demo ? "Sample data" : "Live data"}
             </button>
           )}
+          <button
+            className="icon"
+            aria-label="Appearance"
+            title="Appearance"
+            onClick={() => open("Appearance")}
+          >
+            <Palette />
+          </button>
           <button
             className="bell icon"
             aria-label="Notifications"
@@ -2437,14 +2276,20 @@ export default function HR() {
         </main>
       </div>
       <div className="bottom">
-        {buttons.slice(0, 4).map(([n, Icon]) => (
+        {shortcuts.map(([n, Icon]) => (
           <button
             key={n}
             className={page === n ? "current" : ""}
             onClick={() => go(n)}
           >
             <Icon />
-            {n === "Leave & OD" ? "Leave" : n}
+            {{
+              Dashboard: "Home",
+              Employees: "People",
+              "Leave & OD": "Leave",
+              Attendance: "Time",
+              Approvals: "Review",
+            }[n] || n}
           </button>
         ))}
         <button onClick={() => V(true)}>
@@ -2466,7 +2311,7 @@ export default function HR() {
       {toast && (
         <div role="status" className="toast">
           <Check />
-          {toast}
+          {toast.text}
         </div>
       )}
     </div>

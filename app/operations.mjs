@@ -8,7 +8,8 @@ import {
   stages,
   marks,
   checklists,
-  remaining,
+  leaveByYear,
+  usedDays,
   payroll,
   days,
   uid,
@@ -325,12 +326,11 @@ export function apply(s, actor, cmd, p) {
           admin || r.type !== "Site transfer",
           "HR must decide transfers.",
         );
-        r.status = choice(p.status, ["Approved", "Rejected"]);
-        r.decision = actor.name;
-        r.note = String(p.note || "").slice(0, 240);
-        r.decided = d;
       }
-      if (r.status !== "Rejected") {
+      const decision = newReq
+        ? "Pending"
+        : choice(p.status, ["Approved", "Rejected"]);
+      if (decision !== "Rejected") {
         assert(
           e.status === "Active" && r.from >= e.start && r.from <= r.to,
           "Check employment and request dates.",
@@ -363,33 +363,35 @@ export function apply(s, actor, cmd, p) {
             "A request already covers these dates.",
           );
           const policy = s.policies.find((x) => x.name === r.type);
-          if (policy?.limit) {
-            const used = s.requests
-              .filter(
-                (x) =>
-                  x !== r &&
-                  x.emp === r.emp &&
-                  x.status === "Approved" &&
-                  x.type === r.type &&
-                  x.from.slice(0, 4) === r.from.slice(0, 4),
-              )
-              .reduce((n, x) => n + duration(s, r.emp, x.from, x.to), 0);
-            assert(
-              r.from.slice(0, 4) === r.to.slice(0, 4) &&
-                used + duration(s, r.emp, r.from, r.to) <= policy.limit,
-              "This request exceeds the yearly limit or crosses years.",
-            );
+          const limit = Math.min(
+            policy?.limit || Infinity,
+            r.type === types[0] ? e.allowance : Infinity,
+          );
+          if (Number.isFinite(limit)) {
+            for (const part of leaveByYear(s, e.id, r.from, r.to)) {
+              if (!part.days) continue;
+              const available = limit - usedDays(s, e.id, r.type, part.year);
+              assert(
+                part.days <= available,
+                r.type +
+                  " exceeds the " +
+                  part.year +
+                  " balance (" +
+                  Math.max(0, available) +
+                  " days available).",
+              );
+            }
           }
-          if (r.type === types[0])
-            assert(
-              r.to.slice(0, 4) === r.from.slice(0, 4) &&
-                remaining(s, e, r.from.slice(0, 4)) >=
-                  (newReq ? duration(s, e.id, r.from, r.to) : 0),
-              "Check the annual balance and use dates within one year.",
-            );
         }
       }
       if (newReq) s.requests.unshift(r);
+      else
+        Object.assign(r, {
+          status: decision,
+          decision: actor.name,
+          note: String(p.note || "").slice(0, 240),
+          decided: d,
+        });
       log(r.status + " · " + e.name + " · " + r.type);
       break;
     }

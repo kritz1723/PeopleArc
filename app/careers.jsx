@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { BriefcaseBusiness, MapPin, Check } from "lucide-react";
+import { BriefcaseBusiness, Check } from "lucide-react";
+import { BrandMark } from "./appearance";
 import { Form, Modal } from "./form";
 import { pretty } from "./model.mjs";
 export default function Careers({ id }) {
@@ -9,20 +10,29 @@ export default function Careers({ id }) {
     [busy, working] = useState(false),
     [error, fail] = useState(""),
     [q, search] = useState("");
-  async function load(p) {
+  const url = "/api/hr?careers=1&org=" + encodeURIComponent(id);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((result) => {
+        if (result.error) throw new Error(result.error);
+        if (!controller.signal.aborted) set(result);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) fail(e.message);
+      });
+    return () => controller.abort();
+  }, [url]);
+  async function apply(p) {
     working(true);
     fail("");
     try {
-      const r = await fetch(
-        "/api/hr?careers=1&org=" + encodeURIComponent(id),
-        p
-          ? {
-              method: "POST",
-              headers: { "x-hr": "1", "Content-Type": "application/json" },
-              body: JSON.stringify({ ...p, role: job.id }),
-            }
-          : {},
-      );
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "x-hr": "1", "Content-Type": "application/json" },
+        body: JSON.stringify({ ...p, role: job.id }),
+      });
       const result = await r.json();
       if (result.error) throw new Error(result.error);
       set(result);
@@ -33,9 +43,6 @@ export default function Careers({ id }) {
       working(false);
     }
   }
-  useEffect(() => {
-    load();
-  }, []);
   if (!data)
     return <div className="empty">{error || "Loading open roles…"}</div>;
   const jobs = data.jobs.filter((x) =>
@@ -46,7 +53,7 @@ export default function Careers({ id }) {
   return (
     <div className="app careers">
       <header>
-        <img src="/favicon.svg" width={34} alt="" />
+        <BrandMark />
         <h2>{data.org} · Careers</h2>
       </header>
       <main>
@@ -117,7 +124,7 @@ export default function Careers({ id }) {
             ]}
             busy={busy}
             onChange={() => {}}
-            submit={load}
+            submit={apply}
             label="Submit application"
           />
         </Modal>

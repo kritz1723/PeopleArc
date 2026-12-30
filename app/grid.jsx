@@ -13,6 +13,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { pretty, money } from "./model.mjs";
+import { inScope } from "./insights.mjs";
 import { Person } from "./hr";
 export function download(name, rows) {
   const link = document.createElement("a");
@@ -44,11 +45,14 @@ export default function Grid({
   title,
   person,
   filter,
+  setExact,
+  vacancyName,
   currency,
   scope,
 }) {
   const names = Object.keys(cols),
-    [q, Q] = state(filter),
+    [q, Q] = state(typeof filter === "string" ? filter : ""),
+    exact = typeof filter === "object" ? filter : {},
     [sort, S] = state(""),
     [dir, D] = state(1),
     [page, P] = state(0),
@@ -63,6 +67,7 @@ export default function Grid({
   const value = (r, k) => String(get(r, k) ?? "");
   const result = rows.filter(
     (r) =>
+      inScope((k) => (k === "Vacancy" ? r.role : value(r, k)), exact) &&
       names.some((k) => value(r, k).toLowerCase().includes(q.toLowerCase())) &&
       Object.entries(filters).every(([k, v]) =>
         value(r, k).toLowerCase().includes(v.toLowerCase()),
@@ -105,9 +110,11 @@ export default function Grid({
   function clear() {
     Q("");
     F({});
+    setExact({});
     P(0);
   }
-  const count = Object.values(filters).filter(Boolean).length;
+  const count =
+    Object.keys(exact).length + Object.values(filters).filter(Boolean).length;
   return (
     <div className="panel tablepanel">
       <div className="bar">
@@ -183,7 +190,7 @@ export default function Grid({
                 if (name?.trim()) {
                   const v = {
                     ...saved,
-                    [name]: { q, sort, dir, visible, filters },
+                    [name]: { q, sort, dir, visible, filters, exact },
                   };
                   H(v);
                   localStorage.setItem(key, JSON.stringify(v));
@@ -203,6 +210,7 @@ export default function Grid({
                   D(a.dir);
                   V(a.visible);
                   F(a.filters);
+                  setExact(a.exact || {});
                   P(0);
                 }}
               >
@@ -214,6 +222,26 @@ export default function Grid({
       )}
       {count > 0 && (
         <div className="bar">
+          {Object.entries(exact).map(([k, v]) => (
+            <button
+              className="scope"
+              key={"scope" + k}
+              onClick={() => {
+                const next = { ...exact };
+                delete next[k];
+                setExact(next);
+                P(0);
+              }}
+            >
+              {k} ·{" "}
+              {Array.isArray(v)
+                ? v[0] + " + shared"
+                : k === "Vacancy"
+                  ? vacancyName?.(v) || "Closed role"
+                  : v}
+              <X size={14} />
+            </button>
+          ))}
           {Object.entries(filters).map(
             ([k, v]) =>
               v && (

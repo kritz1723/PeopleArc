@@ -11,7 +11,9 @@ export function Modal({ title, children, close, busy, issue }) {
     return () => el.close();
   }, []);
   function exit() {
-    if (!busy) dirty.current ? set(true) : close();
+    if (busy) return;
+    if (dirty.current) set(true);
+    else close();
   }
   return (
     <dialog
@@ -36,7 +38,8 @@ export function Modal({ title, children, close, busy, issue }) {
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
-        warn ? set(false) : exit();
+        if (warn) set(false);
+        else exit();
       }}
       onClick={(e) => {
         if (e.target === ref.current) exit();
@@ -81,7 +84,7 @@ export function Modal({ title, children, close, busy, issue }) {
     </dialog>
   );
 }
-export function Form({ fields, submit, label, busy, close, onChange }) {
+export function Form({ fields, submit, label, busy, onChange }) {
   const [errors, S] = useState({});
   function validate(el) {
     return el.validity.valueMissing ||
@@ -155,7 +158,11 @@ export function Form({ fields, submit, label, busy, close, onChange }) {
                 }
               />
             )}
-            {errors[key] && <small className="star">⚠ {errors[key]}</small>}
+            {errors[key] && (
+              <small role="alert" className="star">
+                {errors[key]}
+              </small>
+            )}
           </label>
         );
       })}

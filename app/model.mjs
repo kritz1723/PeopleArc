@@ -10,7 +10,9 @@ export function normalizeIdentifiers(workspace) {
   workspace.runs.forEach((run) => run.rows.forEach(normalize));
   if (workspace.demo) {
     if (workspace.org.endsWith(" Demo")) workspace.org = "PeopleArc Demo";
-    const setup = workspace.log.find((x) => x.action === "Created sample workspace");
+    const setup = workspace.log.find(
+      (x) => x.action === "Created sample workspace",
+    );
     if (setup) setup.actor = "PeopleArc";
   }
 }
@@ -140,19 +142,38 @@ export function mark(s, id, d) {
 }
 export const present = (v) =>
   [...marks.slice(0, 3), "Work from anywhere"].includes(v);
+export function leaveByYear(s, id, from, to) {
+  const parts = [];
+  for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) {
+    const year = String(y).padStart(4, "0");
+    const start = year + "-01-01",
+      end = year + "-12-31";
+    parts.push({
+      year,
+      days: duration(s, id, from > start ? from : start, to < end ? to : end),
+    });
+  }
+  return parts;
+}
+
+export function usedDays(s, id, type, year) {
+  return s.requests.reduce((sum, r) => {
+    if (
+      r.emp !== id ||
+      r.type !== type ||
+      r.status !== "Approved" ||
+      r.to < year + "-01-01" ||
+      r.from > year + "-12-31"
+    )
+      return sum;
+    return (
+      sum +
+      leaveByYear(s, id, r.from, r.to).find((p) => p.year === String(year)).days
+    );
+  }, 0);
+}
 export function remaining(s, e, year) {
-  return (
-    e.allowance -
-    s.requests
-      .filter(
-        (r) =>
-          r.emp === e.id &&
-          r.type === types[0] &&
-          r.status === "Approved" &&
-          r.from.startsWith(year),
-      )
-      .reduce((n, r) => n + duration(s, r.emp, r.from, r.to), 0)
-  );
+  return e.allowance - usedDays(s, e.id, types[0], year);
 }
 export function payroll(s, month) {
   const a = month + "-01",
